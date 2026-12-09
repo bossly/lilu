@@ -7,6 +7,7 @@
 #include "Pet.h"
 #include "Screens.h"
 #include "Storage.h"
+#include "Version.h"
 
 enum class Screen { ChooseMode, ChooseEgg, FindingTime, SetClock, Home, Stats, Game };
 
@@ -427,6 +428,7 @@ private:
 
 void setup() {
     lilka::begin();
+    Serial.println("Lilu " LILU_VERSION);
 }
 
 void loop() {

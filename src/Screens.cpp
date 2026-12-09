@@ -1,5 +1,6 @@
 #include "Screens.h"
 
+#include "Version.h"
 #include "sprites.h"
 
 static_assert(SPRITE_FRAMES == FRAME_COUNT, "src/Pet.h and tools/make_sprites.py disagree on the animations");
@@ -297,6 +298,9 @@ void stats(lilka::Canvas& canvas, const Life& life) {
     canvas.setFont(FONT_6x12);
     drawCentered(canvas, life.mode() == Mode::Pet ? "Режим: улюбленець" : "Режим: аркада", 208, HINT_COLOR);
     drawCentered(canvas, "B назад", FOOTER_Y, HINT_COLOR);
+    canvas.setTextColor(HINT_COLOR);
+    canvas.setCursor(SCREEN_W - 6 * (strlen(LILU_VERSION) + 1) - 8, FOOTER_Y);
+    canvas.print("v" LILU_VERSION);
 }
 
 void game(

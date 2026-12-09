@@ -1,0 +1,69 @@
+name: Release
+
+# Every push to main becomes version 1.0.<run number>: tested, built, tagged and released with the firmware.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # every run has its own version, so let each one finish
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set the version
+        run: echo "VERSION=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio/libdeps
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Run host tests
+        run: make test
+
+      - name: Build firmware
+        run: |
+          export PLATFORMIO_BUILD_FLAGS="-DLILU_VERSION=\\\"$VERSION\\\""
+          make merged
+
+      - name: Collect release files
+        run: |
+          mkdir -p dist
+          cp .pio/build/lilu/lilu_merged.bin "dist/lilu-${VERSION}_merged.bin"
+          cp .pio/build/lilu/firmware.bin "dist/lilu-${VERSION}.bin"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lilu-${{ env.VERSION }}
+          path: dist/*
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Lilu $VERSION" \
+            --generate-notes \
+            --notes "Flash \`lilu-${VERSION}_merged.bin\` at 0x0 (or open it in the emulator). \`lilu-${VERSION}.bin\` is the app alone: copy it to the SD card and open it in Keira, or flash it at 0x10000. The version shows on the «Як справи» screen."
