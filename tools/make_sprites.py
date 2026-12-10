@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Draw the Lilu cats and write assets/, src/sprites.h and lua/sprites.lua.
+"""Draw the Lilu cats and write assets/ and src/sprites.h.
 
 Art is made of letters: each cat has a palette that maps a letter to a colour, "." keeps what is
 already there and "_" erases. Edit the grids below, then run `make sprites`.
 """
 
-from itertools import groupby
 from pathlib import Path
 
 from PIL import Image
@@ -261,7 +260,7 @@ CATS = [
     },
 ]
 
-# Same poses for every cat. The order and lengths must match ANIMATIONS in src/Pet.h and lua/pet.lua.
+# Same poses for every cat. The order and lengths must match ANIMATIONS in src/Pet.h.
 ACTIONS = {
     "happy": [{"eyes": "happy"}, {"eyes": "happy", "dy": 1}],
     "eat": [{"mouth": True, "dy": 1}, {"eyes": "happy", "dy": 1}],
@@ -303,7 +302,7 @@ EFFECTS = {
     "grave": ["..cccc..", ".cccxcc.", ".ccxxxc.", ".cccxcc.", ".cccxcc.", ".cccccc.", ".cccccc.", "gggggggg"],
 }
 
-# The order must match enum class Care in src/Life.h and CARES in lua/screens.lua.
+# The order must match enum class Care in src/Life.h.
 ICONS = {
     "food": ["............", "............", "...dddd....d", "..dbbbbd..dd", ".dbbbbbbddbd", "dbkbbbbbbbbd",
              "dbbbbbbbbbbd", ".dbbbbbbddbd", "..dbbbbd..dd", "...dddd....d", "............", "............"],
@@ -394,45 +393,6 @@ def write_header(sheets, eggs):
     (ROOT / "src/sprites.h").write_text("\n".join(lines) + "\n")
 
 
-def lua_runs(img, letters):
-    """Four characters for every horizontal run of one colour: x, y and width (counted from "0"), colour letter."""
-    text = ""
-    for y in range(img.height):
-        x = 0
-        for pixel, run in groupby(img.getpixel((col, y)) for col in range(img.width)):
-            width = len(list(run))
-            if pixel[3]:
-                letter = letters.setdefault(rgb565(pixel), chr(ord("A") + len(letters)))
-                text += chr(48 + x) + chr(48 + y) + chr(48 + width) + letter
-            x += width
-    return text.replace("\\", "\\\\")
-
-
-def write_lua(sheets, eggs):
-    letters = {}
-    frames = {}  # text -> number, so that equal frames are stored once
-
-    def numbers(images):
-        return [frames.setdefault(lua_runs(img, letters), len(frames) + 1) for img in images]
-
-    tables = {name: numbers(images) for name, images in sheets.items()}
-    tables["eggs"] = numbers(eggs)
-    tables["icons"] = numbers(render(rows, ICON_PALETTE) for rows in ICONS.values())
-    effects = dict(zip(EFFECTS, numbers(render(rows, ICON_PALETTE) for rows in EFFECTS.values())))
-
-    lines = ["-- This is a generated file, do not edit. Run `make sprites`.", "local f = {"]
-    lines += [f'    "{text}",' for text in frames]
-    lines += ["}", "return {", "    colors = {"]
-    lines += [f"        [{ord(letter)}] = 0x{color:04x}," for color, letter in letters.items()]
-    lines.append("    },")
-    for name, used in tables.items():
-        lines.append(f"    {name} = {{ " + ", ".join(f"f[{n}]" for n in used) + " },")
-    lines.append("    effects = {")
-    lines += [f"        {name} = f[{n}]," for name, n in effects.items()]
-    lines += ["    },", "}"]
-    (ROOT / "lua/sprites.lua").write_text("\n".join(lines) + "\n")
-
-
 def save_moods(sheets, path):
     """The first frame of every mood, one row for each grown cat."""
     first = len(CATS[0]["idle"]) + sum(len(poses) for name, poses in ACTIONS.items() if name in BEFORE_MOODS)
@@ -469,7 +429,6 @@ def main():
     preview.save(assets / "preview.png")
     save_moods(sheets, assets / "moods.png")
     write_header(sheets, eggs)
-    write_lua(sheets, eggs)
 
 
 if __name__ == "__main__":

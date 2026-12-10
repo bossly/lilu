@@ -35,16 +35,12 @@ merged: all ## Build a full flash image (for the emulator or flashing at 0x0)
 	@echo "Merged image: $(MERGED_BIN)"
 
 .PHONY: sprites
-sprites: ## Redraw assets/, src/sprites.h and lua/sprites.lua (needs Pillow)
+sprites: ## Redraw assets/ and src/sprites.h (needs Pillow)
 	python3 tools/make_sprites.py
 
 .PHONY: test
 test: ## Run host-side unit tests
 	$(PIO) test -e native
-
-.PHONY: test-lua
-test-lua: ## Run tests of the Lua version (needs lua)
-	lua test/lua/test.lua
 
 upload-usb:
 	$(PIO) -f -c vim run --target upload -e $(ENV)
