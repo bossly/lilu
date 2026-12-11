@@ -23,6 +23,22 @@ public:
         return loaded && Life::isValid(state);
     }
 
+    // The runner game's record.
+    uint32_t loadBest() {
+        Preferences prefs;
+        prefs.begin("lilu", true);
+        uint32_t best = prefs.isKey("best") ? prefs.getUInt("best") : 0;
+        prefs.end();
+        return best;
+    }
+
+    void saveBest(uint32_t best) {
+        Preferences prefs;
+        prefs.begin("lilu", false);
+        prefs.putUInt("best", best);
+        prefs.end();
+    }
+
     void save(const LifeState& state) {
         Preferences prefs;
         prefs.begin("lilu", false);

@@ -5,11 +5,12 @@
 #include "GuessGame.h"
 #include "Life.h"
 #include "Pet.h"
+#include "RunnerGame.h"
 #include "Screens.h"
 #include "Storage.h"
 #include "Version.h"
 
-enum class Screen { ChooseMode, ChooseEgg, FindingTime, SetClock, Home, Stats, Game };
+enum class Screen { ChooseMode, ChooseEgg, FindingTime, SetClock, Home, Stats, ChooseGame, Game, Runner };
 
 static const uint32_t SAVE_EVERY_MS = 60000;
 static const uint32_t NEW_EGG_HOLD_MS = 3000;
@@ -55,6 +56,7 @@ public:
         }
         stage = life.stage();
         wasDead = life.dead();
+        best = storage.loadBest();
     }
 
     void loop() {
@@ -87,8 +89,14 @@ public:
                 live(elapsed, now);
                 stats(buttons);
                 break;
+            case Screen::ChooseGame:
+                chooseGame(buttons, now);
+                break;
             case Screen::Game:
                 play(buttons, now);
+                break;
+            case Screen::Runner:
+                run(buttons, elapsed, now);
                 break;
         }
         lilka::display.drawCanvas(&canvas);
@@ -274,11 +282,78 @@ private:
     }
 
     void finishGame(uint32_t now) {
-        life.finishGame(game.won());
-        pet.act(game.won() ? Action::Happy : Action::Meow, now);
-        say(game.won() ? "Перемога!" : "Було весело", now);
+        endGame(game.won(), now);
+    }
+
+    void endGame(bool won, uint32_t now) {
+        life.finishGame(won);
+        pet.act(won ? Action::Happy : Action::Meow, now);
+        say(won ? "Перемога!" : "Було весело", now);
         screen = Screen::Home;
         save();
+    }
+
+    void chooseGame(const lilka::State& buttons, uint32_t now) {
+        if (buttons.up.justPressed || buttons.down.justPressed) runnerChosen = !runnerChosen;
+        if (buttons.b.justPressed) {
+            screen = Screen::Home;
+            return;
+        }
+        if (buttons.a.justPressed) {
+            if (runnerChosen) {
+                wonARun = false;
+                startRun();
+            } else {
+                game = GuessGame();
+                pet.rest(Action::Idle, now);
+                pet.act(Action::Happy, now);
+                pet.moveToMiddle();
+                screen = Screen::Game;
+            }
+            return;
+        }
+        screens::chooseGame(canvas, runnerChosen ? 1 : 0);
+    }
+
+    void startRun() {
+        int catHeight = life.stage() == Stage::Kitten ? 45 : 63;
+        runner = RunnerGame(esp_random(), catHeight);
+        newRecord = false;
+        screen = Screen::Runner;
+    }
+
+    void run(const lilka::State& buttons, uint32_t elapsed, uint32_t now) {
+        if (!runner.over()) {
+            if (buttons.b.justPressed) {
+                endRun(now);
+                return;
+            }
+            if ((buttons.a.justPressed || buttons.up.justPressed) && runner.jump()) beep(900);
+            if (buttons.down.pressed) runner.fall();
+            runner.update(elapsed);
+            if (runner.takeCaughtFish() > 0) beep(1800);
+            if (runner.over()) {
+                wonARun |= runner.won();
+                if (soundOn) lilka::buzzer.play(200, 250);
+                if (static_cast<uint32_t>(runner.score()) > best) {
+                    best = runner.score();
+                    newRecord = true;
+                    storage.saveBest(best);
+                }
+            }
+        } else if (buttons.a.justPressed) {
+            startRun();
+            return;
+        } else if (buttons.b.justPressed) {
+            endRun(now);
+            return;
+        }
+        screens::runner(canvas, life, runner, best, newRecord, now);
+    }
+
+    // All runs together count as one play; a hundred points in any of them is a win.
+    void endRun(uint32_t now) {
+        endGame(wonARun || runner.won(), now);
     }
 
     void takeCare(uint32_t now) {
@@ -288,11 +363,7 @@ private:
                 break;
             case Care::Play:
                 if (life.canPlay()) {
-                    game = GuessGame();
-                    pet.rest(Action::Idle, now);
-                    pet.act(Action::Happy, now);
-                    pet.moveToMiddle();
-                    screen = Screen::Game;
+                    screen = Screen::ChooseGame;
                     return;
                 }
                 answer(false, Action::Idle, now);
@@ -402,6 +473,11 @@ private:
     Life life;
     Pet pet;
     GuessGame game;
+    RunnerGame runner = RunnerGame(0, 63);
+    uint32_t best = 0;
+    bool runnerChosen = false;
+    bool newRecord = false;
+    bool wonARun = false;
     Screen screen = Screen::ChooseMode;
     Stage stage = Stage::Egg;
     Mode mode = Mode::Arcade;

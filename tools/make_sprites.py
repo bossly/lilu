@@ -283,7 +283,8 @@ BEFORE_MOODS = [name for name in ACTIONS if name not in MOODS]
 GHOST_PALETTE = {"o": "8890c0", "f": "e8f0ff", "s": "c8d4f0", "a": "c8d4f0", "w": "ffffff", "k": "404060",
                  "p": "c8d4f0", "e": "404060", "t": "c8d4f0"}
 
-ICON_PALETTE = {"r": "ff5078", "w": "ffffff", "b": "50c8e6", "d": "2878dc", "y": "ffdc3c", "z": "8080ff", "k": "101018",
+ICON_PALETTE = {"v": "1c7a3a", "u": "0e4a22", "h": "c8964a", "j": "8a6030", "t": "e8d8b0", "q": "303048",
+                "r": "ff5078", "w": "ffffff", "b": "50c8e6", "d": "2878dc", "y": "ffdc3c", "z": "8080ff", "k": "101018",
                 "g": "5adc8c", "n": "a0642a", "m": "784614", "x": "3c3c50", "c": "78788c"}
 EFFECTS = {
     "heart": ["........", ".rr..rr.", "rwrrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr..", "...rr...", "........"],
@@ -318,6 +319,20 @@ ICONS = {
               ".....yy..gg.", ".rr..yy..gg.", ".rr..yy..gg.", ".rr..yy..gg.", ".rr..yy..gg.", "............"],
 }
 
+
+# Things in the runner game, drawn at the bottom left of a 12x12 grid. The order must match RunnerGame::Kind
+# in src/RunnerGame.h, without NOTHING and FISH (the fish is an effect), then the sky's cloud.
+OBJECTS = {
+    "cucumber": ["............"] * 5 + ["...vvvvvv...", "..vggggggvv.", ".vgugggguggv", "vgggggugggg v".replace(" ", ""),
+                                       "vguggggggguv", ".vggggugggg.", "..vvvvvvvv.."],
+    "box": ["............"] * 3 + ["jjjjjjjjjj..", "jhhhhtthhj..", "jhhhhtthhj..", "jjjjjjjjjj..", "jhhhhhhhhj..",
+                                  "jhhhhhhhhj..", "jhhhhhhhhj..", "jhhhhhhhhj..", "jjjjjjjjjj.."],
+    "crow_up": ["............"] * 6 + ["..q.........", "..qq........", "qqqqqqqyy...", ".qqwqqq.....",
+                                     ".qqqqq......", "............"],
+    "crow_down": ["............"] * 6 + ["............", "............", "qqqqqqqyy...", ".qqwqqq.....",
+                                       "..qqq.......", ".qq........."],
+    "cloud": ["............"] * 7 + ["....xxx.....", "..xxxxxxx...", ".xxxxxxxxxx.", "xxxxxxxxxxxx", "............"],
+}
 
 def floor_offset(draw):
     """Rows to shift a drawing down so it stands on the last row."""
@@ -389,6 +404,8 @@ def write_header(sheets, eggs):
     lines += c_frames("egg_frames", SIZE, eggs)
     lines += c_frames("effect_frames", EFFECT_SIZE, [render(rows, ICON_PALETTE) for rows in EFFECTS.values()])
     lines += c_frames("icon_frames", ICON_SIZE, [render(rows, ICON_PALETTE) for rows in ICONS.values()])
+    lines.append("enum Object { " + ", ".join(f"OBJECT_{name.upper()}" for name in OBJECTS) + " };")
+    lines += c_frames("object_frames", ICON_SIZE, [render(rows, ICON_PALETTE) for rows in OBJECTS.values()])
     lines.append("// clang-format on")
     (ROOT / "src/sprites.h").write_text("\n".join(lines) + "\n")
 

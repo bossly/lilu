@@ -6,6 +6,7 @@
 #include "GuessGame.h"
 #include "Life.h"
 #include "Pet.h"
+#include "RunnerGame.h"
 
 // Each function draws a whole screen to the canvas.
 namespace screens {
@@ -23,6 +24,12 @@ void home(
 void stats(lilka::Canvas& canvas, const Life& life);
 void game(
     lilka::Canvas& canvas, const Life& life, const Pet& pet, const GuessGame& game, bool showResult, uint32_t now
+);
+
+// selected: 0 the guessing game, 1 the runner
+void chooseGame(lilka::Canvas& canvas, int selected);
+void runner(
+    lilka::Canvas& canvas, const Life& life, const RunnerGame& game, uint32_t best, bool newRecord, uint32_t now
 );
 
 const char* careName(Care care);
