@@ -127,6 +127,10 @@ public:
         float s = START_SPEED + score_ / 2.0f;
         return s < MAX_SPEED ? s : MAX_SPEED;
     }
+    // All the fish caught in this run.
+    int fish() const {
+        return fish_;
+    }
     // Counts the fish caught since the last call, so the app can beep.
     int takeCaughtFish() {
         int n = caughtFish;
@@ -158,6 +162,7 @@ private:
                     t.kind = NOTHING;
                     score_ += FISH_POINTS;
                     caughtFish++;
+                    fish_++;
                 } else {
                     over_ = true;
                     hitBy_ = t.kind;
@@ -220,6 +225,7 @@ private:
     uint32_t pointTime = 0;
     int score_ = 0;
     int caughtFish = 0;
+    int fish_ = 0;
     bool over_ = false;
     Kind hitBy_ = NOTHING;
 };

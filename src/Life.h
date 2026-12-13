@@ -40,6 +40,7 @@ struct Rules {
     uint8_t gameHearts;
     uint8_t winHearts;
     bool followsClock; // sleeps at night, and the needs rest while asleep
+    uint32_t dayMs; // a "day" for achievements
 };
 
 static const uint32_t MINUTE_MS = 60000;
@@ -59,6 +60,7 @@ static const Rules ARCADE_RULES = {
     1, // game hearts
     2, // win hearts
     false, // follows clock
+    HOUR_MS, // day: an hour of play
 };
 
 static const Rules PET_RULES = {
@@ -75,6 +77,7 @@ static const Rules PET_RULES = {
     4, // game hearts
     4, // win hearts
     true, // follows clock
+    24 * HOUR_MS, // day
 };
 
 // The save format before modes existed, so an old Lilu can be loaded.
@@ -92,9 +95,8 @@ struct LifeStateV1 {
     uint8_t asleep;
 };
 
-// Saved to flash as is: change VERSION when the fields change.
-struct LifeState {
-    enum : uint32_t { VERSION = 2 };
+// The save format before achievements, so a Lilu from then can be loaded.
+struct LifeStateV2 {
     uint32_t version;
     uint8_t mode;
     uint8_t cat;
@@ -115,12 +117,42 @@ struct LifeState {
     uint32_t clockSec; // Pet mode: the real time this state is for, in Unix seconds
 };
 
+// Saved to flash as is: change VERSION when the fields change.
+struct LifeState {
+    enum : uint32_t { VERSION = 3 };
+    uint32_t version;
+    uint8_t mode;
+    uint8_t cat;
+    uint8_t mess;
+    uint8_t sick;
+    uint8_t asleep;
+    uint8_t night;
+    uint8_t dead;
+    uint8_t unused;
+    uint64_t ageMs;
+    uint32_t foodMs; // time left until the need is empty
+    uint32_t moodMs;
+    uint32_t energyMs;
+    uint32_t messMs; // time since the last mess
+    uint32_t neglectMs;
+    uint32_t dyingMs; // time with every need empty
+    uint32_t wokeMs; // time awake at night since the last care
+    uint32_t clockSec; // Pet mode: the real time this state is for, in Unix seconds
+    uint32_t cleanMs; // time since the mess last piled up to two
+    uint32_t snackMs; // time since the first snack of the day
+    uint8_t snacks; // meals while already fed, within a day
+    uint8_t padding[7];
+};
+
+static_assert(sizeof(LifeState) != sizeof(LifeStateV2), "Storage tells the save versions apart by size");
+
 // How Lilu is doing. Knows nothing about the screen or buttons; time comes in as milliseconds.
 class Life {
 public:
     enum : int { HEARTS = 4 };
     enum : uint32_t {
         HATCH_MS = 10000,
+        SNACK_FROM_HEARTS = 3, // a meal while this full is a snack
         SLEEPY_BACK_MS = 15 * MINUTE_MS, // woken at night, Lilu goes back to sleep after this
         MAX_CATCH_UP_SEC = 30 * 24 * 3600,
     };
@@ -164,6 +196,29 @@ public:
         return s;
     }
 
+    // A save from before achievements keeps everything; the new counters start at zero.
+    static LifeState upgrade(const LifeStateV2& old) {
+        LifeState s = LifeState();
+        s.version = LifeState::VERSION;
+        s.mode = old.mode;
+        s.cat = old.cat;
+        s.mess = old.mess;
+        s.sick = old.sick;
+        s.asleep = old.asleep;
+        s.night = old.night;
+        s.dead = old.dead;
+        s.ageMs = old.ageMs;
+        s.foodMs = old.foodMs;
+        s.moodMs = old.moodMs;
+        s.energyMs = old.energyMs;
+        s.messMs = old.messMs;
+        s.neglectMs = old.neglectMs;
+        s.dyingMs = old.dyingMs;
+        s.wokeMs = old.wokeMs;
+        s.clockSec = old.clockSec;
+        return s;
+    }
+
     static const Rules& rulesFor(Mode mode) {
         return mode == Mode::Pet ? PET_RULES : ARCADE_RULES;
     }
@@ -183,6 +238,7 @@ public:
             return;
         }
         bool needsRest = s.asleep && rules().followsClock;
+        updateCounters(ms);
         updateSleep(ms);
         if (!needsRest) {
             take(s.foodMs, ms);
@@ -231,6 +287,10 @@ public:
     bool feed() {
         if (!awake() || hearts(Need::Food) == HEARTS) {
             return false;
+        }
+        if (hearts(Need::Food) >= SNACK_FROM_HEARTS) {
+            if (s.snacks == 0) s.snackMs = 0;
+            if (s.snacks < 255) s.snacks++;
         }
         give(s.foodMs, rules().mealHearts * rules().foodHeartMs, full(rules().foodHeartMs));
         cared();
@@ -359,6 +419,20 @@ public:
     uint32_t ageMinutes() const {
         return static_cast<uint32_t>(s.ageMs / MINUTE_MS);
     }
+    bool night() const {
+        return s.night && rules().followsClock;
+    }
+    // Whole days since hatching, in the mode's days.
+    uint32_t daysAlive() const {
+        return stage() == Stage::Egg ? 0 : static_cast<uint32_t>((s.ageMs - HATCH_MS) / rules().dayMs);
+    }
+    // A whole day passed without two messes piling up.
+    bool cleanDayDone() const {
+        return s.cleanMs >= rules().dayMs;
+    }
+    int snacksToday() const {
+        return s.snacks;
+    }
 
 private:
     static uint32_t full(uint32_t heartMs) {
@@ -386,6 +460,15 @@ private:
         s.wokeMs = 0;
     }
 
+    void updateCounters(uint32_t ms) {
+        const uint32_t day = rules().dayMs;
+        s.cleanMs = s.mess >= 2 ? 0 : (s.cleanMs + ms < day ? s.cleanMs + ms : day);
+        if (s.snacks > 0) {
+            s.snackMs += ms;
+            if (s.snackMs >= day) s.snacks = 0;
+        }
+    }
+
     void updateSleep(uint32_t ms) {
         const Rules& r = rules();
         const uint32_t max = full(r.energyHeartMs);
@@ -409,6 +492,7 @@ private:
         if (s.messMs >= rules().messEveryMs) {
             s.messMs = 0;
             s.mess++;
+            if (s.mess >= 2) s.cleanMs = 0;
         }
     }
 

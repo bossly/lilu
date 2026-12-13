@@ -108,6 +108,7 @@ void test_a_fish_caught_in_a_jump_adds_points() {
     TEST_ASSERT_EQUAL_INT(1, game.takeCaughtFish());
     TEST_ASSERT_EQUAL_INT(8 + RunnerGame::FISH_POINTS, game.score());
     TEST_ASSERT_EQUAL_INT(0, game.takeCaughtFish());
+    TEST_ASSERT_EQUAL_INT(1, game.fish()); // the run still remembers it
 }
 
 void test_a_fish_floats_over_a_running_lilu() {

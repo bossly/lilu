@@ -5,6 +5,7 @@
 
 #include "GuessGame.h"
 #include "Life.h"
+#include "Achievements.h"
 #include "Pet.h"
 #include "RunnerGame.h"
 
@@ -22,6 +23,12 @@ void home(
     uint32_t now
 );
 void stats(lilka::Canvas& canvas, const Life& life);
+// The grid of achievements; selected is an index into ACHIEVEMENT_INFO.
+void achievements(lilka::Canvas& canvas, const Achievements& earned, int selected);
+// How long the pop-up for a new achievement stays, sliding in and out included.
+static const uint32_t ACHIEVEMENT_BANNER_MS = 3300;
+// Drawn over whatever screen is showing.
+void achievementBanner(lilka::Canvas& canvas, Achievement achievement, uint32_t sinceMs);
 void game(
     lilka::Canvas& canvas, const Life& life, const Pet& pet, const GuessGame& game, bool showResult, uint32_t now
 );

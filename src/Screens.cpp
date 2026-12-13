@@ -36,17 +36,22 @@ const int EFFECT_GAP = 4;
 
 const uint16_t TEXT_COLOR = lilka::colors::White;
 const uint16_t HINT_COLOR = 0x8C54;
+const uint16_t LOCKED_COLOR = 0x2945;
+const uint16_t GOLD_COLOR = 0xFEA0;
 const uint16_t FLOOR_COLOR = 0x422B;
 const uint16_t RUNNER_DASH_COLOR = 0x2967;
 const int RUNNER_FLOOR_Y = 200;
 
+// tint, when given, paints every pixel in one colour: a silhouette.
 void drawSprite(
-    lilka::Canvas& canvas, const uint16_t* pixels, int size, int left, int top, int scale, bool mirrored = false
+    lilka::Canvas& canvas, const uint16_t* pixels, int size, int left, int top, int scale, bool mirrored = false,
+    uint16_t tint = SPRITE_TRANSPARENT
 ) {
     for (int y = 0; y < size; y++) {
         for (int x = 0; x < size; x++) {
             uint16_t color = pixels[y * size + (mirrored ? size - 1 - x : x)];
             if (color != SPRITE_TRANSPARENT) {
+                if (tint != SPRITE_TRANSPARENT) color = tint;
                 canvas.fillRect(left + x * scale, top + y * scale, scale, scale, color);
             }
         }
@@ -398,7 +403,7 @@ void stats(lilka::Canvas& canvas, const Life& life) {
     drawCentered(canvas, age.c_str(), 192, TEXT_COLOR);
     canvas.setFont(FONT_6x12);
     drawCentered(canvas, life.mode() == Mode::Pet ? "Режим: улюбленець" : "Режим: аркада", 208, HINT_COLOR);
-    drawCentered(canvas, "B назад", FOOTER_Y, HINT_COLOR);
+    drawCentered(canvas, "A нагороди   B назад", FOOTER_Y, HINT_COLOR);
     canvas.setTextColor(HINT_COLOR);
     canvas.setCursor(SCREEN_W - 6 * (strlen(LILU_VERSION) + 1) - 8, FOOTER_Y);
     canvas.print("v" LILU_VERSION);
@@ -415,6 +420,85 @@ void game(
     int round = showResult ? game.rounds() : game.rounds() + 1;
     String footer = "<  раунд " + String(round) + " з " + String(static_cast<int>(GuessGame::ROUNDS)) + "  >";
     drawCentered(canvas, footer.c_str(), FOOTER_Y, TEXT_COLOR);
+}
+
+void achievements(lilka::Canvas& canvas, const Achievements& earned, int selected) {
+    const int columns = 5, cell = 48, scale = 3;
+    const int left = (SCREEN_W - columns * cell) / 2;
+    const int top = 40;
+    clear(canvas);
+    String title = String("Нагороди  ") + earned.count() + " / " + ACHIEVEMENT_COUNT;
+    drawCentered(canvas, title.c_str(), 28, TEXT_COLOR);
+    for (int i = 0; i < ACHIEVEMENT_COUNT; i++) {
+        int x = left + i % columns * cell;
+        int y = top + i / columns * cell;
+        bool has = earned.has(static_cast<Achievement>(i));
+        int pad = (cell - ICON_SIZE * scale) / 2;
+        drawSprite(
+            canvas,
+            achievement_frames[i],
+            ICON_SIZE,
+            x + pad,
+            y + pad,
+            scale,
+            false,
+            has ? SPRITE_TRANSPARENT : LOCKED_COLOR
+        );
+        if (i == selected) {
+            canvas.drawRect(x, y, cell, cell, TEXT_COLOR);
+            canvas.drawRect(x + 1, y + 1, cell - 2, cell - 2, TEXT_COLOR);
+        }
+    }
+    const AchievementInfo& info = ACHIEVEMENT_INFO[selected];
+    bool has = earned.has(static_cast<Achievement>(selected));
+    drawCentered(canvas, info.name, 194, has ? GOLD_COLOR : HINT_COLOR);
+    canvas.setFont(FONT_6x12);
+    drawCentered(canvas, info.hint, 210, has ? TEXT_COLOR : HINT_COLOR);
+    drawCentered(canvas, "стрілки вибрати   B назад", FOOTER_Y + 4, HINT_COLOR);
+}
+
+void achievementBanner(lilka::Canvas& canvas, Achievement achievement, uint32_t sinceMs) {
+    const int height = 56;
+    const uint32_t slideMs = 300;
+    int y = 0;
+    if (sinceMs < slideMs) {
+        y = -height + height * static_cast<int>(sinceMs) / static_cast<int>(slideMs);
+    } else if (sinceMs > ACHIEVEMENT_BANNER_MS - slideMs) {
+        uint32_t left = sinceMs < ACHIEVEMENT_BANNER_MS ? ACHIEVEMENT_BANNER_MS - sinceMs : 0;
+        y = -height + height * static_cast<int>(left) / static_cast<int>(slideMs);
+    }
+    canvas.fillRect(0, y, SCREEN_W, height, lilka::colors::Black);
+    canvas.fillRect(0, y + height - 2, SCREEN_W, 2, GOLD_COLOR);
+
+    // The icon pops in big, then settles; sparkles blink around it.
+    int scale = sinceMs < slideMs ? 2 : sinceMs < slideMs + 150 ? 4 : 3;
+    int size = ICON_SIZE * scale;
+    int centerX = 34, centerY = y + height / 2 - 1;
+    drawSprite(
+        canvas,
+        achievement_frames[static_cast<int>(achievement)],
+        ICON_SIZE,
+        centerX - size / 2,
+        centerY - size / 2,
+        scale
+    );
+    static const int8_t SPARKLES[][2] = {{-24, -18}, {22, -20}, {-26, 14}, {24, 16}, {0, -26}};
+    for (int i = 0; i < 5; i++) {
+        if ((sinceMs / 120 + i) % 3 == 0) continue;
+        int sx = centerX + SPARKLES[i][0], sy = centerY + SPARKLES[i][1];
+        uint16_t color = i % 2 ? GOLD_COLOR : TEXT_COLOR;
+        canvas.fillRect(sx - 1, sy, 3, 1, color);
+        canvas.fillRect(sx, sy - 1, 1, 3, color);
+    }
+
+    canvas.setFont(FONT_6x12);
+    canvas.setTextColor(GOLD_COLOR);
+    canvas.setCursor(70, y + 22);
+    canvas.print("Нагорода!");
+    canvas.setFont(FONT_8x13);
+    canvas.setTextColor(TEXT_COLOR);
+    canvas.setCursor(70, y + 40);
+    canvas.print(ACHIEVEMENT_INFO[static_cast<int>(achievement)].name);
 }
 
 } // namespace screens

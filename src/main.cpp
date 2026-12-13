@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <lilka.h>
 
+#include "Achievements.h"
 #include "Clock.h"
 #include "GuessGame.h"
 #include "Life.h"
@@ -10,7 +11,7 @@
 #include "Storage.h"
 #include "Version.h"
 
-enum class Screen { ChooseMode, ChooseEgg, FindingTime, SetClock, Home, Stats, ChooseGame, Game, Runner };
+enum class Screen { ChooseMode, ChooseEgg, FindingTime, SetClock, Home, Stats, Achievements, ChooseGame, Game, Runner };
 
 static const uint32_t SAVE_EVERY_MS = 60000;
 static const uint32_t NEW_EGG_HOLD_MS = 3000;
@@ -57,6 +58,8 @@ public:
         stage = life.stage();
         wasDead = life.dead();
         best = storage.loadBest();
+        AchievementState earned;
+        if (storage.loadAchievements(earned)) achievements = Achievements(earned);
     }
 
     void loop() {
@@ -89,6 +92,10 @@ public:
                 live(elapsed, now);
                 stats(buttons);
                 break;
+            case Screen::Achievements:
+                live(elapsed, now);
+                showAchievements(buttons);
+                break;
             case Screen::ChooseGame:
                 chooseGame(buttons, now);
                 break;
@@ -99,6 +106,7 @@ public:
                 run(buttons, elapsed, now);
                 break;
         }
+        celebrate(now);
         lilka::display.drawCanvas(&canvas);
     }
 
@@ -240,7 +248,11 @@ private:
             if (buttons.a.justPressed) screen = Screen::ChooseMode;
         } else {
             if (buttons.up.justPressed && canMove()) pet.act(Action::Jump, now);
-            if (buttons.c.justPressed) answer(life.pet(), Action::Happy, now);
+            if (buttons.c.justPressed) {
+                bool petted = life.pet();
+                if (petted) achievements.petted();
+                answer(petted, Action::Happy, now);
+            }
             if (buttons.a.justPressed) takeCare(now);
             pet.wander(now);
         }
@@ -255,8 +267,43 @@ private:
     }
 
     void stats(const lilka::State& buttons) {
-        if (buttons.b.justPressed || buttons.a.justPressed) screen = Screen::Home;
+        if (buttons.b.justPressed) screen = Screen::Home;
+        if (buttons.a.justPressed) screen = Screen::Achievements;
         screens::stats(canvas, life);
+    }
+
+    void showAchievements(const lilka::State& buttons) {
+        const int columns = 5;
+        if (buttons.b.justPressed) screen = Screen::Stats;
+        if (buttons.left.justPressed) achievementAt = (achievementAt + ACHIEVEMENT_COUNT - 1) % ACHIEVEMENT_COUNT;
+        if (buttons.right.justPressed) achievementAt = (achievementAt + 1) % ACHIEVEMENT_COUNT;
+        if (buttons.up.justPressed) {
+            achievementAt = (achievementAt + ACHIEVEMENT_COUNT - columns) % ACHIEVEMENT_COUNT;
+        }
+        if (buttons.down.justPressed) achievementAt = (achievementAt + columns) % ACHIEVEMENT_COUNT;
+        screens::achievements(canvas, achievements, achievementAt);
+    }
+
+    // Shows each new achievement in turn, over whatever screen is up.
+    void celebrate(uint32_t now) {
+        if (!celebrating) {
+            if (!achievements.takeNew(celebrated)) return;
+            celebrating = true;
+            celebratedAt = now;
+            storage.saveAchievements(achievements.state());
+            if (soundOn) {
+                static const lilka::Tone JINGLE[] = {
+                    {lilka::NOTE_C5, 8}, {lilka::NOTE_E5, 8}, {lilka::NOTE_G5, 8}, {lilka::NOTE_C6, 4}
+                };
+                lilka::buzzer.playMelody(JINGLE, sizeof(JINGLE) / sizeof(JINGLE[0]), 200);
+            }
+        }
+        uint32_t since = now - celebratedAt;
+        if (since >= screens::ACHIEVEMENT_BANNER_MS) {
+            celebrating = false;
+            return;
+        }
+        screens::achievementBanner(canvas, celebrated, since);
     }
 
     // Lilu's life stands still during a game. In Pet mode it catches up afterwards.
@@ -282,6 +329,7 @@ private:
     }
 
     void finishGame(uint32_t now) {
+        if (game.won()) achievements.guessWon();
         endGame(game.won(), now);
     }
 
@@ -334,6 +382,7 @@ private:
             if (runner.takeCaughtFish() > 0) beep(1800);
             if (runner.over()) {
                 wonARun |= runner.won();
+                achievements.runEnded(runner.score(), runner.fish());
                 if (soundOn) lilka::buzzer.play(200, 250);
                 if (static_cast<uint32_t>(runner.score()) > best) {
                     best = runner.score();
@@ -353,6 +402,7 @@ private:
 
     // All runs together count as one play; a hundred points in any of them is a win.
     void endRun(uint32_t now) {
+        if (!runner.over()) achievements.runEnded(runner.score(), runner.fish());
         endGame(wonARun || runner.won(), now);
     }
 
@@ -371,12 +421,21 @@ private:
             case Care::Clean:
                 answer(life.clean(), Action::Happy, now);
                 break;
-            case Care::Sleep:
-                if (!life.toggleSleep()) answer(false, Action::Idle, now);
+            case Care::Sleep: {
+                bool wasAsleep = life.asleep();
+                if (!life.toggleSleep()) {
+                    answer(false, Action::Idle, now);
+                } else if (wasAsleep && !life.asleep()) {
+                    achievements.wokeUp(life);
+                }
                 break;
-            case Care::Heal:
-                answer(life.heal(), Action::Happy, now);
+            }
+            case Care::Heal: {
+                bool healed = life.heal();
+                if (healed) achievements.healed();
+                answer(healed, Action::Happy, now);
                 break;
+            }
             case Care::Stats:
                 screen = Screen::Stats;
                 return;
@@ -401,6 +460,7 @@ private:
             lifeTime %= 100; // keep the remainder, so slow speeds stay exact
         }
         pet.rest(restPose(life.mood()), now);
+        achievements.check(life);
         if (life.dead() && !wasDead) {
             wasDead = true;
             if (soundOn) lilka::buzzer.play(150, 600);
@@ -465,6 +525,7 @@ private:
 
     void save() {
         storage.save(life.state());
+        storage.saveAchievements(achievements.state());
         savedAt = millis();
     }
 
@@ -473,6 +534,11 @@ private:
     Life life;
     Pet pet;
     GuessGame game;
+    Achievements achievements;
+    Achievement celebrated = Achievement::Hatched;
+    bool celebrating = false;
+    uint32_t celebratedAt = 0;
+    int achievementAt = 0;
     RunnerGame runner = RunnerGame(0, 63);
     uint32_t best = 0;
     bool runnerChosen = false;

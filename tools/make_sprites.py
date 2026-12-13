@@ -334,6 +334,41 @@ OBJECTS = {
     "cloud": ["............"] * 7 + ["....xxx.....", "..xxxxxxx...", ".xxxxxxxxxx.", "xxxxxxxxxxxx", "............"],
 }
 
+# Achievement icons, 12x12. The order must match enum class Achievement in src/Achievements.h.
+ACHIEVEMENT_PALETTE = {**ICON_PALETTE, "o": "ffa02e", "p": "ec86ab", "e": "fff0d0", "l": "b48cf0", "a": "8890c0"}
+ACHIEVEMENTS = {
+    "hatched": ["...o....o...", "..oo....oo..", "..oooooooo..", "..okooooko..", "..ooooppoo..", ".enenenenene",
+                ".eeeeeeeeee.", ".eeeeeeeeee.", ".eeeeeeeeee.", "..eeeeeeee..", "...eeeeee...", "............"],
+    "grown": [".o........o.", ".oo......oo.", ".opo....opo.", ".oooooooooo.", "oooooooooooo", "ookkooookkoo",
+              "ookkooookkoo", "oooooppooooo", "oooowwwwoooo", ".oooooooooo.", "..oooooooo..", "............"],
+    "collector": ["o...o.l...l.", "ooooo.lllll.", "okoko.lklkl.", "ooooo.lllll.", ".ooo...lll..", "............",
+                  "w...w.x...x.", "wwwww.xxxxx.", "wkwkw.xyxyx.", "wwwww.xxxxx.", ".www...xxx..", "............"],
+    "day": [".....y......", ".y...y...y..", "..y.....y...", "....yyy.....", "...yyyyy....", "yy.yyyyy.yy.",
+            "...yyyyy....", "....yyy.....", "..y.....y...", ".y...y...y..", ".....y......", "............"],
+    "week": ["...x....x...", "..rxrrrrxrr.", "..rrrrrrrrr.", "..wwwwwwwww.", "..wkkkkkkww.", "..wwwwwwkww.",
+             "..wwwwwkwww.", "..wwwwkwwww.", "..wwwkwwwww.", "..wwwkwwwww.", "..wwwwwwwww.", "............"],
+    "winner": ["............", "............", "............", "y....y....y.", "yy..yyy..yy.", "yyy.yyy.yyy.",
+               "yyyyyyyyyyy.", "yryyybyyyry.", "yyyyyyyyyyy.", ".yyyyyyyyy..", "............", "............"],
+    "runner": ["............", "............", "............", "............", "....rr......", "c...rrr.....",
+               "....rwrr....", "cc..rwrrr...", "...rrrrrrrr.", "c.rrrrrrrrrr", "..wwwwwwwwww", "............"],
+    "champion": ["..yyyyyyyy..", "yyyyyyyyyyyy", "y.yyyyyyyy.y", "y.yyywyyyy.y", ".yyyywyyyyy.", "..yyyyyyyy..",
+                 "...yyyyyy...", ".....yy.....", ".....yy.....", "....yyyy....", "...nnnnnn...", "...nnnnnn..."],
+    "fisher": ["......c.....", "......c.....", "......c.....", "......c.....", "....d.c.....", "...dbbbd...d",
+               "..dbkbbbd.dd", "..dbbbbbbddd", "...dbbbd...d", "....d.......", "............", "............"],
+    "clean": ["........w...", ".......www..", "........w...", "....n.......", ".....n......", "......n.....",
+              ".......n....", "......yyy...", ".....yyyyy..", "....yyyyyyy.", "....y.y.y.y.", "............"],
+    "fatty": ["............", "............", ".....r......", "....wwww....", "..wwwwwwww..", ".pppppppppp.",
+              ".hhhhhhhhhh.", ".wwwwwwwwww.", ".hhhhhhhhhh.", ".hhhhhhhhhh.", ".jjjjjjjjjj.", "............"],
+    "doctor": ["............", "...wwwwww...", "..wwwwwwww..", ".wwwwrrwwww.", ".wwwwrrwwww.", ".wwrrrrrrww.",
+               ".wwrrrrrrww.", ".wwwwrrwwww.", ".wwwwrrwwww.", "..wwwwwwww..", "...wwwwww...", "............"],
+    "night_owl": [".n........n.", ".nn......nn.", ".nnnnnnnnnn.", "nwwwnnnnwwwn", "nwkwnnnnwkwn", "nwwwnyynwwwn",
+                  ".nnnnyynnnn.", ".nhhhhhhhhn.", ".nhnhnhnhhn.", ".nhhhhhhhhn.", "..nnnnnnnn..", "...y....y..."],
+    "cuddles": ["...rr..rr...", "..rrrrrrrr..", "..rwrrrrrr..", "...rrrrrr...", "....rrrr....", ".....rr.....",
+                "............", "..o.o.o.o...", "..o.o.o.o...", "..ooooooo...", "..ooopooo...", "...ooooo...."],
+    "ghost": ["....aaaa....", "...awwwwa...", "..awwwwwwa..", "..awkwwkwa..", "..awwwwwwa..", "..awwkkwwa..",
+              "..awwwwwwa..", "..awwwwwwa..", "..awwwwwwa..", "..awawawwa..", "..a.a.a.aa..", "............"],
+}
+
 def floor_offset(draw):
     """Rows to shift a drawing down so it stands on the last row."""
     grid = Grid()
@@ -406,6 +441,7 @@ def write_header(sheets, eggs):
     lines += c_frames("icon_frames", ICON_SIZE, [render(rows, ICON_PALETTE) for rows in ICONS.values()])
     lines.append("enum Object { " + ", ".join(f"OBJECT_{name.upper()}" for name in OBJECTS) + " };")
     lines += c_frames("object_frames", ICON_SIZE, [render(rows, ICON_PALETTE) for rows in OBJECTS.values()])
+    lines += c_frames("achievement_frames", ICON_SIZE, achievement_images())
     lines.append("// clang-format on")
     (ROOT / "src/sprites.h").write_text("\n".join(lines) + "\n")
 
@@ -421,6 +457,19 @@ def save_moods(sheets, path):
             img.paste(enlarged(frames[i], 4), (col * SIZE * 4, row * SIZE * 4))
     img.save(path)
 
+
+
+def achievement_images():
+    return [render(rows, ACHIEVEMENT_PALETTE) for rows in ACHIEVEMENTS.values()]
+
+
+def save_achievements(path):
+    """Every achievement icon in a row, at 6x."""
+    icons = achievement_images()
+    img = Image.new("RGB", (ICON_SIZE * 6 * len(icons), ICON_SIZE * 6))
+    for i, icon in enumerate(icons):
+        img.paste(enlarged(icon, 6), (i * ICON_SIZE * 6, 0))
+    img.save(path)
 
 def main():
     assets = ROOT / "assets"
@@ -445,6 +494,7 @@ def main():
             preview.paste(enlarged(img, 6), (i * SIZE * 6, row * SIZE * 6))
     preview.save(assets / "preview.png")
     save_moods(sheets, assets / "moods.png")
+    save_achievements(assets / "achievements.png")
     write_header(sheets, eggs)
 
 

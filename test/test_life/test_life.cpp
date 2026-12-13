@@ -344,6 +344,77 @@ void test_old_saves_become_arcade_lives() {
     TEST_ASSERT_EQUAL_UINT32(20, life.ageMinutes());
 }
 
+void test_days_alive_count_from_hatching() {
+    Life life = hatched();
+    TEST_ASSERT_EQUAL_UINT32(0, life.daysAlive());
+    passCaring(life, 60 * MINUTE); // an Arcade day is an hour
+    TEST_ASSERT_EQUAL_UINT32(1, life.daysAlive());
+    TEST_ASSERT_EQUAL_UINT32(0, Life(0).daysAlive());
+}
+
+void test_meals_while_nearly_full_are_snacks() {
+    Life life = hatched();
+    pass(life, 10 * MINUTE + 1000); // food 3 hearts
+    TEST_ASSERT_TRUE(life.feed());
+    TEST_ASSERT_EQUAL_INT(1, life.snacksToday());
+    pass(life, 30 * MINUTE); // food 1 heart: a real meal
+    TEST_ASSERT_TRUE(life.feed());
+    TEST_ASSERT_EQUAL_INT(1, life.snacksToday());
+}
+
+void test_snacks_are_forgotten_after_a_day() {
+    Life life = hatched();
+    pass(life, 10 * MINUTE + 1000);
+    life.feed();
+    pass(life, 10 * MINUTE);
+    life.feed();
+    TEST_ASSERT_EQUAL_INT(2, life.snacksToday());
+    pass(life, 60 * MINUTE);
+    TEST_ASSERT_EQUAL_INT(0, life.snacksToday());
+}
+
+void test_a_day_kept_clean_counts() {
+    Life life = hatched();
+    passCaring(life, 59 * MINUTE);
+    TEST_ASSERT_FALSE(life.cleanDayDone());
+    passCaring(life, 2 * MINUTE);
+    TEST_ASSERT_TRUE(life.cleanDayDone());
+}
+
+void test_two_messes_start_the_clean_day_again() {
+    Life life = hatched();
+    pass(life, 40 * MINUTE); // two messes
+    TEST_ASSERT_EQUAL_INT(2, life.mess());
+    life.clean();
+    for (uint32_t t = 0; t < 50 * MINUTE; t += 1000) {
+        life.update(1000);
+        life.feed();
+        life.finishGame(true);
+        life.clean();
+    }
+    TEST_ASSERT_FALSE(life.cleanDayDone());
+}
+
+void test_saves_from_before_achievements_load() {
+    LifeStateV2 old = {};
+    old.version = 2;
+    old.mode = static_cast<uint8_t>(Mode::Pet);
+    old.cat = 2;
+    old.mess = 1;
+    old.night = 1;
+    old.ageMs = 5 * HOUR;
+    old.foodMs = 3 * 90 * MINUTE;
+    old.clockSec = 12345;
+    Life life(Life::upgrade(old));
+    TEST_ASSERT_TRUE(Life::isValid(life.state()));
+    TEST_ASSERT_TRUE(life.mode() == Mode::Pet);
+    TEST_ASSERT_EQUAL_INT(2, life.cat());
+    TEST_ASSERT_EQUAL_INT(1, life.mess());
+    TEST_ASSERT_EQUAL_INT(3, life.hearts(Need::Food));
+    TEST_ASSERT_EQUAL_UINT32(12345, life.state().clockSec);
+    TEST_ASSERT_EQUAL_INT(0, life.snacksToday());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_grows_from_egg_to_kitten_to_adult);
@@ -379,5 +450,11 @@ int main() {
     RUN_TEST(test_pet_left_alone_for_two_and_a_half_days_dies);
     RUN_TEST(test_catching_up_without_a_saved_clock_only_sets_it);
     RUN_TEST(test_old_saves_become_arcade_lives);
+    RUN_TEST(test_days_alive_count_from_hatching);
+    RUN_TEST(test_meals_while_nearly_full_are_snacks);
+    RUN_TEST(test_snacks_are_forgotten_after_a_day);
+    RUN_TEST(test_a_day_kept_clean_counts);
+    RUN_TEST(test_two_messes_start_the_clean_day_again);
+    RUN_TEST(test_saves_from_before_achievements_load);
     return UNITY_END();
 }
